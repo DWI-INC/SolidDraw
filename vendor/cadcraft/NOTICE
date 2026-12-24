@@ -1,0 +1,34 @@
+CADCraft engine (vendored in SolidDraw; the copy comes from SolidWork's 2D-Konstruktion module)
+
+Copyright (c) 2026 ArtCraft Team and the CADCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE in this directory).
+
+Source: https://github.com/storytold/cadcraft, commit 36e8c31f0db6298d0adc43611a7bb68b1daccda5.
+Crates taken: geom, color, doc, constraints, engine, io, render, fonts (crates/<name> upstream).
+The shared Craft libraries they use (craft-dxf, craft-svg, craft-pdf, craft-shx, …) are not copied:
+Cargo fetches them from https://github.com/storytold/craft-libs at revision
+8fa4db64a9bb943520259ea95331a303ba788f21 under their own licences.
+
+Modifications made for SolidWork and SolidDraw (Apache-2.0 §4(b)):
+  - DWG support removed: the craft-dwg bridge and the acadrust library (MPL-2.0) are not used.
+    cadcraft-io recognises DWG files only to refuse them (io/src/lib.rs, module `nodwg`).
+  - User-visible strings that named the product now say "SolidDraw" (names written into
+    files stay "2D-Konstruktion", so both programs read each other's); the settings folder is
+    "Application Support/SolidDraw/Engine".
+  - The commands for 3D solids SolidWork had added to the engine (engine/src/cmd/solid3d) are
+    removed: SolidDraw draws in 2D.
+  - The crates' manifests no longer inherit the upstream workspace lints (the workspace
+    has its own); their own #![forbid(unsafe_code)] attributes stay.
+  - Upstream sample drawings (engine/src/sample.rs) and the integration tests, test data and
+    examples that read upstream sample files were left out; the io unit tests (mostly DWG) too.
+  - The stroke font (fonts/src/stroke.rs) has an added glyph for ß.
+  - No user interface, branding, logo, icon, artwork, font file, sample file or documentation of
+    CADCraft or ArtCraft is included. The ArtCraft name, wordmark and logos are trademarks of the
+    ArtCraft Team and are not used. SolidDraw's user interface is its own.
+
+SolidDraw is based on the CADCraft engine by the ArtCraft team and community.
+It is not made, sponsored or endorsed by the ArtCraft Team.
+
+The German command names, prompts and option labels (src/draft/de.rs) are SolidWork's and
+SolidDraw's own translation; the engine's messages are otherwise unchanged.
