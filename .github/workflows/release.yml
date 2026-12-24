@@ -18,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, windows-latest, macos-15]
+        runner: [ubuntu-22.04, windows-latest, macos-15-intel]
+        package: [soliddraw, cadcraft-engine]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +27,14 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev libgl1-mesa-dev pkg-config
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo test --locked --no-fail-fast -p soliddraw -p cadcraft-engine
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ matrix.runner }}-${{ matrix.package }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --locked --no-fail-fast -p ${{ matrix.package }}
 
   linux:
     strategy:
@@ -40,6 +48,13 @@ jobs:
       - name: Build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev libgl1-mesa-dev pkg-config rpm file desktop-file-utils
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-${{ matrix.runner }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release --locked
       - name: Package
         run: |
@@ -63,10 +78,18 @@ jobs:
         with: { name: "shots-${{ matrix.runner }}", path: shots }
 
   macos:
-    runs-on: macos-15
+    # builds for both processors; GitHub's Apple Silicon machines were not free within 15 minutes
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ hashFiles('Cargo.lock') }}
       - run: ./scripts/package-macos.sh
       - name: Check the disk image
         run: |
@@ -94,6 +117,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal; rustup default stable; rustup target add ${{ matrix.target }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release --locked --bin soliddraw --target ${{ matrix.target }}
       - name: Package
         run: |

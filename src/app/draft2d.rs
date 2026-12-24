@@ -909,6 +909,9 @@ impl App {
             // more groups than the window is wide: the ribbon scrolls sideways (mouse wheel)
             egui::ScrollArea::horizontal().id_salt(("d2_ribbon_scroll", self.d2.page as u8)).auto_shrink([false, true]).show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    // groups past the window's edge would find no width left and wrap their labels
+                    // letter by letter, which makes the whole ribbon taller
+                    ui.set_max_width(6000.0);
                     ui.spacing_mut().item_spacing.x = 0.0;
                     self.d2_ribbon_body(ui);
                     if fresh {

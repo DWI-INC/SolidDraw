@@ -166,3 +166,21 @@ fn settings_survive_a_restart() {
     first.load_prefs(|_| None);
     assert_eq!(first.prefs(), defaults);
 }
+
+/// The ribbon is one row of groups; a narrow window scrolls it sideways and leaves the rest of the
+/// window to the drawing.
+#[test]
+fn the_ribbon_keeps_its_height_in_a_narrow_window() {
+    for (w, h) in [(1440.0, 900.0), (1024.0, 768.0), (960.0, 620.0)] {
+        let (mut app, ctx) = (App::new(), egui::Context::default());
+        for &(page, label) in PAGES {
+            app.d2.page = page;
+            for n in 0..12 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(w, h))), ..Default::default() };
+                let _ = ctx.run(input, |ctx| app.frame(ctx));
+                let height = egui::containers::panel::PanelState::load(&ctx, egui::Id::new("ribbon")).unwrap().rect.height();
+                assert!(height < 130.0, "{label}: {height} high in frame {n} at {w}×{h}");
+            }
+        }
+    }
+}
