@@ -1,0 +1,162 @@
+name: Release
+
+# Builds the installers for macOS, Windows and Linux and starts the program once on each system.
+# A pushed tag like v1.0.0 also makes the GitHub release, once every package and test is good.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev libgl1-mesa-dev pkg-config
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked --no-fail-fast -p soliddraw -p cadcraft-engine
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        # an older Ubuntu, so the program also starts on older systems
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev libgl1-mesa-dev pkg-config rpm file desktop-file-utils
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$(uname -m).AppImage"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" ./scripts/package-linux.sh
+      - name: Install and start the .deb and the AppImage
+        run: |
+          rpm -qp --requires dist/*.rpm
+          sudo apt-get install -y ./dist/*.deb xvfb xauth libgl1-mesa-dri
+          desktop-file-validate /usr/share/applications/soliddraw.desktop
+          mkdir shots
+          export LIBGL_ALWAYS_SOFTWARE=1 SOLIDDRAW_DEMO=plan,blue SOLIDDRAW_EXIT=1
+          SOLIDDRAW_SHOT=$PWD/shots/deb.png timeout 120 xvfb-run -a -s "-screen 0 1600x1000x24" soliddraw
+          SOLIDDRAW_SHOT=$PWD/shots/appimage.png timeout 120 xvfb-run -a -s "-screen 0 1600x1000x24" dist/*.AppImage --appimage-extract-and-run
+          test -s shots/deb.png && test -s shots/appimage.png
+      - uses: actions/upload-artifact@v4
+        with: { name: "package-${{ matrix.runner }}", path: dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.runner }}", path: shots }
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: ./scripts/package-macos.sh
+      - name: Check the disk image
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/image" dist/*.dmg
+          codesign --verify --strict "$RUNNER_TEMP/image/SolidDraw.app"
+          lipo "$RUNNER_TEMP/image/SolidDraw.app/Contents/MacOS/soliddraw" -verify_arch arm64 x86_64
+          test -L "$RUNNER_TEMP/image/Applications"
+          hdiutil detach -quiet "$RUNNER_TEMP/image"
+      - uses: actions/upload-artifact@v4
+        with: { name: package-macos, path: dist/*, if-no-files-found: error }
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, target: x86_64-pc-windows-msvc }
+          - { arch: arm64, target: aarch64-pc-windows-msvc }
+    runs-on: windows-latest
+    env:
+      # the C runtime goes into the program, so nothing else has to be installed
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal; rustup default stable; rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --bin soliddraw --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $bin = "$PWD\target\${{ matrix.target }}\release"
+          $name = "SolidDraw-$version-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force dist, $name, "$name\CADCraft" | Out-Null
+          Copy-Item "$bin\soliddraw.exe", README.md, LICENSE $name
+          Copy-Item vendor\cadcraft\NOTICE, vendor\cadcraft\LICENSE-* "$name\CADCraft"
+          Compress-Archive -Path $name -DestinationPath "dist\$name.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /Q "/DVersion=$version" "/DArch=${{ matrix.arch }}" "/DSourceDir=$bin" "/DOutputDir=$PWD\dist" packaging\windows\soliddraw.iss
+          if ($LASTEXITCODE -ne 0) { throw "the installer was not built" }
+          Get-ChildItem dist
+      - name: Install, start, uninstall
+        if: matrix.arch == 'x64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = "$env:RUNNER_TEMP\SolidDrawTest"
+          $setup = (Get-ChildItem dist\*-setup.exe).FullName
+          Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/DIR=$dir", "/TASKS=assoc" -Wait
+          if (-not (Test-Path "$dir\soliddraw.exe")) { throw "not installed" }
+          $assoc = (Get-ItemProperty "HKCU:\Software\Classes\.dxf").'(default)'
+          if ($assoc -ne "SolidDraw.Drawing") { throw ".dxf is not associated ($assoc)" }
+          # this machine has no graphics card: Mesa draws in software, for this check only
+          $mesa = "$env:RUNNER_TEMP\mesa"
+          gh release download -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D $mesa
+          7z x (Get-ChildItem "$mesa\*.7z").FullName "-o$mesa" -y | Out-Null
+          $run = "$env:RUNNER_TEMP\run"
+          New-Item -ItemType Directory -Force $run, shots | Out-Null
+          Copy-Item "$dir\soliddraw.exe", "$mesa\x64\*.dll" $run
+          $env:GALLIUM_DRIVER = "llvmpipe"; $env:SOLIDDRAW_DEMO = "plan,blue"; $env:SOLIDDRAW_EXIT = "1"; $env:SOLIDDRAW_SHOT = "$PWD\shots\windows.png"
+          $p = Start-Process "$run\soliddraw.exe" -PassThru -RedirectStandardError "$run\err.txt"
+          if (-not $p.WaitForExit(120000)) { $p.Kill() }
+          Get-Content "$run\err.txt"
+          if (-not (Test-Path shots\windows.png)) { throw "the program did not start (exit code $($p.ExitCode))" }
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir\soliddraw.exe") { throw "still there after uninstalling" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "package-windows-${{ matrix.arch }}", path: dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.arch == 'x64'
+        with: { name: shots-windows, path: shots }
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [test, linux, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: package-*, path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, but Cargo.toml says $version" >&2; exit 1; }
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          case "$version" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "SolidDraw $version" --notes-file .github/release-notes.md $pre

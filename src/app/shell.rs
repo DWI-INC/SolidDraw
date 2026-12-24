@@ -126,23 +126,23 @@ impl App {
                 let (brand, _) = ui.allocate_exact_size(vec2(106.0, 24.0), Sense::hover());
                 self.paint_brand(ui, brand);
                 ui.add_space(6.0);
-                if icon_button(ui, Icon::New, "Neu (⌘N)", true, false, 18.0).clicked() {
+                if icon_button(ui, Icon::New, &format!("Neu ({})", ui::keys("⌘N")), true, false, 18.0).clicked() {
                     let n = self.d2_next_name();
                     self.d2_new(&n);
                 }
-                if icon_button(ui, Icon::Open, "Öffnen (⌘O)", true, false, 18.0).clicked() {
+                if icon_button(ui, Icon::Open, &format!("Öffnen ({})", ui::keys("⌘O")), true, false, 18.0).clicked() {
                     self.d2_open_dialog();
                 }
-                if icon_button(ui, Icon::Save, "Speichern (⌘S)", true, false, 18.0).clicked() {
+                if icon_button(ui, Icon::Save, &format!("Speichern ({})", ui::keys("⌘S")), true, false, 18.0).clicked() {
                     self.d2_save(false);
                 }
-                if icon_button(ui, Icon::Pdf, "Plotten: PDF, PNG, SVG (⌘P)", true, false, 18.0).clicked() {
+                if icon_button(ui, Icon::Pdf, &format!("Plotten: PDF, PNG, SVG ({})", ui::keys("⌘P")), true, false, 18.0).clicked() {
                     self.d2.plot = Some(PlotDlg::default());
                 }
-                if icon_button(ui, Icon::Undo, "Rückgängig (⌘Z)", true, false, 18.0).clicked() {
+                if icon_button(ui, Icon::Undo, &format!("Rückgängig ({})", ui::keys("⌘Z")), true, false, 18.0).clicked() {
                     self.d2_undo(false);
                 }
-                if icon_button(ui, Icon::Redo, "Wiederholen (⇧⌘Z)", true, false, 18.0).clicked() {
+                if icon_button(ui, Icon::Redo, &format!("Wiederholen ({})", ui::keys("⇧⌘Z")), true, false, 18.0).clicked() {
                     self.d2_undo(true);
                 }
             });
@@ -273,7 +273,7 @@ impl App {
                             if file_item(ui, Icon::Pdf, "Plotten (PDF, PNG, SVG) …", "⌘P") {
                                 then = Some(Box::new(|app, _| app.d2.plot = Some(PlotDlg::default())));
                             }
-                            if cfg!(target_os = "macos") && file_item(ui, Icon::Export, "In SolidWork öffnen", "") {
+                            if files::SOLIDWORK_LINK && file_item(ui, Icon::Export, "In SolidWork öffnen", "") {
                                 then = Some(Box::new(|app, _| app.d2_to_solidwork()));
                             }
                             ui.separator();
@@ -413,6 +413,6 @@ fn file_item(ui: &mut egui::Ui, icon: Icon, label: &str, key: &str) -> bool {
     }
     icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(22.0, 22.0)), icon, true);
     ui.painter().text(pos2(rect.left() + 40.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.5), TEXT);
-    ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, key, FontId::proportional(12.0), LABEL);
+    ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, ui::keys(key), FontId::proportional(12.0), LABEL);
     resp.clicked()
 }

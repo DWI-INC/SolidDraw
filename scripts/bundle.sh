@@ -1,24 +1,28 @@
 #!/bin/sh
 # Builds SolidDraw.app (release) in the project root.
+#   BIN_DIR=<dir>  take the built programs from there instead of building
+#   OUT=<dir>      put the app there
 set -e
 cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-cargo build --release
-BIN=target/release
+if [ -z "$BIN_DIR" ]; then cargo build --release; BIN_DIR=target/release; fi
+OUT=${OUT:-.}
 # put together and signed outside the project: a folder synced by iCloud gives files attributes
 # that codesign refuses
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 APP="$STAGE/SolidDraw.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp $BIN/soliddraw "$APP/Contents/MacOS/soliddraw"
+cp $BIN_DIR/soliddraw "$APP/Contents/MacOS/soliddraw"
 cp LICENSE "$APP/Contents/Resources/LICENSE"
-cp vendor/cadcraft/NOTICE "$APP/Contents/Resources/NOTICE-CADCraft"
+mkdir "$APP/Contents/Resources/CADCraft"
+cp vendor/cadcraft/NOTICE vendor/cadcraft/LICENSE-* "$APP/Contents/Resources/CADCraft/"
+mkdir -p target
 ICONSET=target/SolidDraw.iconset
 rm -rf "$ICONSET"; mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
-  $BIN/make_icon $s "$ICONSET/icon_${s}x${s}.png"
-  $BIN/make_icon $((s * 2)) "$ICONSET/icon_${s}x${s}@2x.png"
+  $BIN_DIR/make_icon $s "$ICONSET/icon_${s}x${s}.png"
+  $BIN_DIR/make_icon $((s * 2)) "$ICONSET/icon_${s}x${s}@2x.png"
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/SolidDraw.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -55,6 +59,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
-rm -rf SolidDraw.app
-ditto "$APP" SolidDraw.app
-echo "Built SolidDraw.app"
+mkdir -p "$OUT"
+rm -rf "$OUT/SolidDraw.app"
+ditto --norsrc --noextattr "$APP" "$OUT/SolidDraw.app"
+echo "Built $OUT/SolidDraw.app"

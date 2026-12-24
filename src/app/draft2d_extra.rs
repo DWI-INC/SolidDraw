@@ -530,14 +530,13 @@ impl App {
             });
         });
         self.d2_catalog_groups(ui, super::catalog::SHEET);
-        group(ui, "Weitergeben", |ui| {
-            if large(ui, Icon::Export, "In SolidWork\nöffnen", true, false)
-                .on_hover_text("Die Zeichnung als DXF an SolidWork übergeben")
-                .clicked()
-            {
-                self.d2_to_solidwork();
-            }
-        });
+        if super::files::SOLIDWORK_LINK {
+            group(ui, "Weitergeben", |ui| {
+                if large(ui, Icon::Export, "In SolidWork\nöffnen", true, false).on_hover_text("Die Zeichnung als DXF an SolidWork übergeben").clicked() {
+                    self.d2_to_solidwork();
+                }
+            });
+        }
         self.d2_close_group(ui);
     }
 

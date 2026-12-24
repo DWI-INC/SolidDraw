@@ -57,7 +57,8 @@ fn style(ctx: &egui::Context) {
     s.animation_time = 0.12;
     ctx.set_style(s);
 
-    // Arial reads like Creo's Windows UI font; Apple Symbols / Arial Unicode cover the glyphs.
+    // Arial (Liberation Sans on Linux has the same widths) and a font with the symbols for each
+    // system; what is not installed is skipped, egui's own fonts are always there.
     let mut fonts = egui::FontDefinitions::default();
     let mut add = |name: &str, path: &str, front: bool| {
         if let Ok(bytes) = std::fs::read(path) {
@@ -76,6 +77,14 @@ fn style(ctx: &egui::Context) {
     add("arial", "/System/Library/Fonts/Supplemental/Arial.ttf", true);
     add("apple-symbols", "/System/Library/Fonts/Apple Symbols.ttf", false);
     add("arial-unicode", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", false);
+    add("win-arial", "C:\\Windows\\Fonts\\arial.ttf", true);
+    add("win-symbols", "C:\\Windows\\Fonts\\seguisym.ttf", false);
+    for dir in ["/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/liberation2", "/usr/share/fonts/liberation-sans", "/usr/share/fonts/liberation"] {
+        add("liberation", &format!("{dir}/LiberationSans-Regular.ttf"), true);
+    }
+    for dir in ["/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/dejavu-sans-fonts", "/usr/share/fonts/TTF"] {
+        add("dejavu", &format!("{dir}/DejaVuSans.ttf"), false);
+    }
     ctx.set_fonts(fonts);
 }
 

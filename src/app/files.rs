@@ -14,6 +14,8 @@ pub enum PickMode {
 /// What SolidDraw opens. (`draft` reads DXF and SVG itself; a DWG goes through a converter.)
 pub const OPEN_EXT: &[&str] = &["dxf", "dwg", "svg"];
 
+/// "In SolidWork öffnen" goes through macOS, which finds the program by its id.
+pub const SOLIDWORK_LINK: bool = cfg!(target_os = "macos");
 const SOLIDWORK_ID: &str = "io.github.dwi-inc.solidwork";
 
 fn ext_of(p: &Path) -> String {
@@ -126,12 +128,12 @@ fn dwg_to_dxf(path: &Path) -> Result<PathBuf, String> {
         }
     }
     let _ = std::fs::remove_dir_all(&tmp);
-    Err("DWG-Dateien brauchen einen Konverter: LibreDWG (Terminal: brew install libredwg) oder den kostenlosen ODA File Converter installieren – oder die Zeichnung in AutoCAD als DXF speichern.".into())
+    Err("DWG-Dateien brauchen einen Konverter: LibreDWG (dwg2dxf) oder den kostenlosen ODA File Converter installieren – oder die Zeichnung in AutoCAD als DXF speichern.".into())
 }
 
 /// Opens `p` in SolidWork, if that is installed on this Mac.
 pub fn open_in_solidwork(p: &Path) -> Result<(), String> {
-    if !cfg!(target_os = "macos") {
+    if !SOLIDWORK_LINK {
         return Err("„In SolidWork öffnen“ gibt es nur unter macOS.".into());
     }
     match Command::new("/usr/bin/open").arg("-b").arg(SOLIDWORK_ID).arg(p).output() {

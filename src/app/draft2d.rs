@@ -936,10 +936,10 @@ impl App {
                     let n = self.d2_next_name();
                     self.d2_new(&n);
                 }
-                if small(ui, Icon::Open, "Öffnen", true, false).on_hover_text("DXF-, DWG- oder SVG-Datei öffnen (⌘O)").clicked() {
+                if small(ui, Icon::Open, "Öffnen", true, false).on_hover_text(format!("DXF-, DWG- oder SVG-Datei öffnen ({})", super::ui::keys("⌘O"))).clicked() {
                     self.d2_open_dialog();
                 }
-                if small(ui, Icon::Save, "Speichern", true, false).on_hover_text("Als DXF speichern (⌘S)").clicked() {
+                if small(ui, Icon::Save, "Speichern", true, false).on_hover_text(format!("Als DXF speichern ({})", super::ui::keys("⌘S"))).clicked() {
                     self.d2_save(false);
                 }
             });

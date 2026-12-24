@@ -140,6 +140,12 @@ fn drawings_are_saved_and_opened_again() {
 }
 
 #[test]
+fn shortcuts_are_named_as_on_this_system() {
+    let k = soliddraw::app::ui::keys("⇧⌘S");
+    assert_eq!(k, if cfg!(target_os = "macos") { "⇧⌘S" } else { "Strg+Umschalt+S" });
+}
+
+#[test]
 fn settings_survive_a_restart() {
     let mut app = App::new();
     app.bg = Background::Dark;

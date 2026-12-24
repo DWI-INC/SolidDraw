@@ -91,3 +91,12 @@ pub fn graphics_background_bg(painter: &egui::Painter, rect: Rect, bg: Backgroun
     mesh.add_triangle(0, 2, 3);
     painter.add(egui::Shape::mesh(mesh));
 }
+
+/// A shortcut as this system writes it: `⇧⌘S` on a Mac, Strg+Umschalt+S elsewhere.
+pub fn keys(mac: &str) -> String {
+    if cfg!(target_os = "macos") {
+        return mac.to_string();
+    }
+    let key = mac.trim_start_matches(['⇧', '⌘']);
+    format!("{}{}{key}", if mac.contains('⌘') { "Strg+" } else { "" }, if mac.contains('⇧') { "Umschalt+" } else { "" })
+}
